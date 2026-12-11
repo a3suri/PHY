@@ -305,12 +305,15 @@ const DEFAULT_MENU=[
    ex:['Bodyweight Squat','Glute Bridge','Dead Bug','Step Back Lunge','Push Up','Lateral Jump']},
   {key:'pushups',name:'Push-ups',group:'bodyweight',single:'reps'},
   {key:'squats',name:'Squats',group:'bodyweight',single:'reps'},
-  {key:'plank',name:'Plank',group:'bodyweight',single:'hold'},
-  {key:'mcgill3',name:'McGill Big 3',group:'bodyweight',single:'rounds'},
+  {key:'plank',name:'Planks',group:'bodyweight',planks:true},
+  {key:'mcgill3',name:'McGill Big 3',group:'strength',noGym:true,ex:['McGill Curl-up','Planks','Bird Dog']},
+  {key:'golfdrills',name:'Golf Rotation Drills',group:'bodyweight',single:'reps'},
+  {key:'calfraises',name:'Calf Raises',group:'bodyweight',single:'reps'},
+  {key:'sunsal',name:'Sun Salutations',group:'flex',dual:true},
   {key:'gym-a',name:'Gym A · Quad·Push·Pull·Arms',group:'strength',
-   ex:['McGill Curl-up','McGill Side Plank','Bird Dog','Suitcase Squat','Incline Arnold Press','Half-Prone DB Row','Glute Bridge','Neutral Grip Lat Pulldown','One-Arm Cable Lat Raise','KB Swings','Bicep Curl','Face Pulls']},
+   ex:['Suitcase Squat','Incline Arnold Press','Half-Prone DB Row','Glute Bridge','Neutral Grip Lat Pulldown','One-Arm Cable Lat Raise','KB Swings','Bicep Curl','Face Pulls']},
   {key:'gym-b',name:'Gym B · Hinge·Push·Posterior',group:'strength',
-   ex:['McGill Curl-up','McGill Side Plank','Bird Dog','Trap Bar RDL','DB Bench','One-leg Glute Bridge','DB Fly','One-leg Calf Raise','Tricep Pushdown','Facing Cable Bicep Curl','Chin Dip']},
+   ex:['Trap Bar RDL','DB Bench','One-leg Glute Bridge','DB Fly','One-leg Calf Raise','Tricep Pushdown','Facing Cable Bicep Curl','Chin Dip']},
   {key:'gym-c',name:'Gym C · Full Body',group:'strength',
    ex:['Suitcase Squat','DB Bench','Lat Pulldown','Walking Lunge','Tricep Pushdown','Bicep Curl','Plank','Face Pulls']},
   {key:'lift',name:'Custom Lift',group:'strength',ex:['Exercise 1']},
@@ -339,16 +342,16 @@ const GROUP_META={
 const ACT_EMOJI={
   'gym-a':'\ud83c\udfcb\ufe0f','gym-b':'\ud83c\udfcb\ufe0f','gym-c':'\ud83d\udcaa','lift':'\ud83c\udfcb\ufe0f',
   'run':'\ud83c\udfc3','swim':'\ud83c\udfca','row':'\ud83d\udea3','xtrain':'\ud83d\udeb5','walk':'\ud83d\udeb6','golf':'\u26f3','cycle':'\ud83d\udeb5',
-  'yoga':'\ud83e\uddd8','cal':'\ud83e\udd38','pushups':'\ud83d\udcaa','squats':'\ud83e\uddb5','plank':'\ud83e\uddd8','mcgill3':'\ud83e\udd38',
+  'yoga':'\ud83e\uddd8','cal':'\ud83e\udd38','pushups':'\ud83d\udcaa','squats':'\ud83e\uddb5','plank':'\ud83e\uddd8','mcgill3':'\ud83e\udd38','golfdrills':'\ud83c\udfcc\ufe0f','calfraises':'\ud83e\uddb6','sunsal':'\u2600\ufe0f',
   'body':'\ud83d\udccf','rest':'\ud83d\ude34','alcohol':'\ud83c\udf77'
 };
 function actEmoji(defKey,group){return ACT_EMOJI[defKey]||(GROUP_META[group]&&GROUP_META[group].icon)||'\u2b50';}
 const GROUP_ORDER=['bodyweight','flex','strength','cardio','other','body','rest'];
 
-const APP_VERSION="v16.1";
+const APP_VERSION="v16.6";
 function defState(){return{version:2,user:'',heightCm:176,progStart:DEFAULT_START,
   goals:{weight:'',bodyFat:'',muscle:'',waist:'',targetDate:''},
-  log:[],measurements:[],menu:JSON.parse(JSON.stringify(DEFAULT_MENU)),
+  log:[],measurements:[],planks:{},menu:JSON.parse(JSON.stringify(DEFAULT_MENU)),
   runWeek:1,view:'today',cursor:todayISO(),nutrition:{},_freqRange:8,targets:{}};}
 
 /* ===== ALCOHOL: drink catalogue + units ===== */
@@ -399,7 +402,7 @@ function GYMS(){return ['UK','CH','Spain','India','Other'];}
 // McGill Big 3 prep block — descending 6/4/2, bodyweight (no load), with form guidance
 const PREP_EXERCISES={
   'McGill Curl-up':{prep:true,sets:[{weight:'BW',reps:'6'},{weight:'BW',reps:'4'},{weight:'BW',reps:'2'}],memo:'Hands under lower back, one knee bent. Lift head+shoulders slightly, hold 8-10s. Brace, don\u2019t flatten the back. Switch bent knee each set.'},
-  'McGill Side Plank':{prep:true,sets:[{weight:'BW',reps:'6'},{weight:'BW',reps:'4'},{weight:'BW',reps:'2'}],memo:'On elbow, body straight, hold 8-10s each rep. Both sides. Knees down to regress. Brace core, breathe.'},
+  'Planks':{prep:true,sets:[{weight:'BW',reps:'6'},{weight:'BW',reps:'4'},{weight:'BW',reps:'2'}],memo:'Right / Left side + Front plank. Hold each; brace core, breathe.'},
   'Bird Dog':{prep:true,sets:[{weight:'BW',reps:'6'},{weight:'BW',reps:'4'},{weight:'BW',reps:'2'}],memo:'Opposite arm+leg, draw a square with hand/foot. Hold 8-10s. Keep hips level, don\u2019t rotate. Both sides.'}
 };
 function isPrepEx(name){return !!PREP_EXERCISES[name];}
@@ -444,7 +447,9 @@ function makeActivity(S,defKey,iso){
   const prev=lastActivity(S,defKey,addDays(iso,-1));
   const a={id:uid(),date:iso,defKey:defKey,name:def.name,group:def.group,done:false,notes:'',fields:{}};
 
-  if(def.group==='strength'){
+  if(def.planks){a.fields.planks=true;}
+  else if(def.dual){a.fields.dual=true;a.fields.left=prev?prev.fields.left||'':'';a.fields.right=prev?prev.fields.right||'':'';a.fields.value=prev?prev.fields.value||'':'';}
+  else if(def.group==='strength'){
     const exList=def.ex&&def.ex.length?def.ex:['Exercise 1'];
     // gym location: default to most recent gym used for this programme, else 'UK'
     const lastAny=lastActivity(S,defKey,addDays(iso,-1));
@@ -455,6 +460,11 @@ function makeActivity(S,defKey,iso){
       a.fields.single=def.single; // 'reps' or 'hold'
       a.fields.value=prev?prev.fields.value||'':'';
       a.fields.sets=prev?prev.fields.sets||'':'';
+    } else if(def.dual){
+      a.fields.dual=true;
+      a.fields.left=prev?prev.fields.left||'':'';
+      a.fields.right=prev?prev.fields.right||'':'';
+      a.fields.value=prev?prev.fields.value||'':'';
     } else if(def.ex){
       a.fields.ex={};
       def.ex.forEach((n,i)=>{
@@ -1257,7 +1267,28 @@ function mkProgress(){
   trendCard('\ud83d\udeb6','Walk distance / week',tWeeks.map(w=>Math.round(sumField(S,['walk'],'distance',w,addDays(w,6))*10)/10),'#a78bfa','km');
   trendCard('\u26f3','Golf distance / week',tWeeks.map(w=>Math.round(sumField(S,['golf'],'distance',w,addDays(w,6))*10)/10),'#fbbf24','km');
 
-// ===== SECTION 3: PERSONAL BESTS =====
+// ===== PLANK STREAKS (Right / Left / Front) =====
+  (function(){
+    const today=todayISO();
+    const r=plankStreak(today,'right'),l=plankStreak(today,'left'),fr=plankStreak(today,'front');
+    if(r||l||fr||(S.planks&&Object.keys(S.planks).length)){
+      wrap.appendChild(mkSH('\ud83e\uddd8 Plank streaks','#fb923c'));
+      const card=el('div','pchart');
+      const row=el('div');row.style.cssText='display:flex;gap:.5rem;justify-content:space-around;text-align:center';
+      [['Right',r],['Left',l],['Front',fr]].forEach(function(pair){
+        const c=el('div');c.style.cssText='flex:1';
+        c.innerHTML='<div style="font-size:1.4rem;font-weight:700;color:#fb923c">\ud83d\udd25 '+pair[1]+'</div><div style="font-size:.6rem;color:var(--t3);letter-spacing:.05em">'+pair[0].toUpperCase()+'</div>';
+        row.appendChild(c);
+      });
+      card.appendChild(row);
+      const note=el('div');note.style.cssText='font-size:.55rem;color:var(--t3);margin-top:.5rem;text-align:center';
+      note.textContent='Consecutive days each side logged \u00b7 synced McGill & Daily Goals';
+      card.appendChild(note);
+      wrap.appendChild(card);
+    }
+  })();
+
+  // ===== SECTION 3: PERSONAL BESTS =====
   wrap.appendChild(mkSH('Personal bests','#fb923c'));
   const rb=runBests(S);
   if(rb.count){const r=el('div','pbest');r.innerHTML='<div class="pb-name">\ud83c\udfc3 Running</div><div class="pb-val mf">'+rb.count+' runs \u00b7 '+rb.totalKm.toFixed(1)+' km \u00b7 longest '+rb.longest+' km'+(rb.fastestPace?' \u00b7 best '+Math.floor(rb.fastestPace)+':'+String(Math.round((rb.fastestPace%1)*60)).padStart(2,'0')+'/km':'')+'</div>';wrap.appendChild(r);}
@@ -1325,7 +1356,7 @@ function backupData(){
   const data={version:'phy-v15',exported:new Date().toISOString(),state:{
     user:S.user,heightCm:S.heightCm,progStart:S.progStart,goals:S.goals,
     log:S.log,measurements:S.measurements,steps:S.steps,runWeek:S.runWeek,
-    nutrition:S.nutrition,targets:S.targets,menu:S.menu,runLevel:S.runLevel
+    nutrition:S.nutrition,targets:S.targets,menu:S.menu,runLevel:S.runLevel,planks:S.planks
   }};
   const json=JSON.stringify(data,null,2);
   const blob=new Blob([json],{type:'application/json'});
@@ -1357,6 +1388,7 @@ function restoreData(){
         S.measurements=st.measurements||[];
         S.steps=st.steps||{};
         S.nutrition=st.nutrition||{};
+        S.planks=st.planks||{};
         if(st.targets)S.targets=st.targets;
         if(st.runWeek)S.runWeek=st.runWeek;
         // run level: from backup, else recover from most recent logged run
@@ -1709,7 +1741,7 @@ function mkActivityCard(a){
 
   if(a.defKey==='alcohol')mkAlcoholBody(a,body);
   else if(a.group==='strength')mkStrengthBody(a,body);
-  else if(a.group==='bodyweight')mkBodyweightBody(a,body);
+  else if(a.group==='bodyweight'||a.fields.dual||a.fields.planks)mkBodyweightBody(a,body);
   else if(a.group==='cardio')mkCardioBody(a,body);
   else if(a.group==='body')mkMeasureBody(a,body);
   else mkSimpleBody(a,body);
@@ -1751,15 +1783,75 @@ function mkActivityCard(a){
 }
 
 /* ---- STRENGTH: per-exercise checkbox, done-last-time float to top ---- */
+function ensurePlanks(iso){
+  if(!S.planks)S.planks={};
+  if(!S.planks[iso])S.planks[iso]={right:{time:'',rating:''},left:{time:'',rating:''},front:{time:'',rating:''}};
+  const p=S.planks[iso];['right','left','front'].forEach(k=>{if(!p[k])p[k]={time:'',rating:''};});
+  return p;
+}
+function plankStreak(iso,side){let n=0,d=iso;for(let i=0;i<400;i++){const p=(S.planks||{})[d];if(p&&p[side]&&p[side].time){n++;}else break;d=addDays(d,-1);}return n;}
+function mkPlanksBlock(iso,parent){
+  const P=ensurePlanks(iso);
+  const memo=el('div');memo.style.cssText='font-size:.56rem;color:var(--t3);margin:.1rem 0 .35rem;font-style:italic';
+  memo.textContent='Right · Left · Front — hold each (m:ss). Synced across McGill & Daily Goals.';parent.appendChild(memo);
+  const sline=el('div');sline.style.cssText='font-size:.62rem;color:#fb923c;margin-bottom:.45rem;font-weight:600';
+  sline.textContent='🔥 R '+plankStreak(iso,'right')+' · L '+plankStreak(iso,'left')+' · F '+plankStreak(iso,'front');parent.appendChild(sline);
+  [['right','Right Side'],['left','Left Side'],['front','Front']].forEach(function(pair){
+    const side=pair[0],lbl=pair[1];
+    const line=el('div','setline');
+    const done=el('div','setdone'+(P[side].time?' on':''));done.innerHTML=P[side].time?'✓':'';
+    const sn=el('span','sn mf');sn.style.width='4.3rem';sn.style.color='var(--t2)';sn.textContent=lbl;
+    const inp=el('input');inp.type='text';inp.inputMode='text';inp.placeholder='m:ss';inp.value=P[side].time||'';
+    inp.oninput=function(e){P[side].time=e.target.value;saveNow();};
+    const u=el('span','u','m:s');
+    line.append(done,sn,inp,u);parent.appendChild(line);
+    const rate=el('div','setrate');
+    [['easy','🙃'],['medium','😈'],['hard','🫪']].forEach(function(rp){
+      const key=rp[0],em=rp[1];
+      const rb=el('button','ratebtn r-'+key+(P[side].rating===key?' on':''));rb.textContent=em;
+      rb.onclick=function(){P[side].rating=(P[side].rating===key?'':key);saveNow();render();};
+      rate.appendChild(rb);
+    });
+    parent.appendChild(rate);
+  });
+}
+function mkBirdDogBlock(ex,a,parent){
+  if(!ex.sides)ex.sides={left:{hold:'',reps:'',rating:''},right:{hold:'',reps:'',rating:''}};
+  const memo=el('div');memo.style.cssText='font-size:.56rem;color:var(--t3);margin:.1rem 0 .35rem;font-style:italic';
+  memo.textContent='Each side: hold time (m:ss) + reps. Opposite arm+leg, hips level.';parent.appendChild(memo);
+  [['left','Left'],['right','Right']].forEach(function(pair){
+    const side=pair[0],lbl=pair[1];const D=ex.sides[side];
+    const line=el('div','setline');
+    const done=el('div','setdone'+((D.hold||D.reps)?' on':''));done.innerHTML=(D.hold||D.reps)?'✓':'';
+    const sn=el('span','sn mf');sn.style.width='2.7rem';sn.style.color='var(--t2)';sn.textContent=lbl;
+    const h=el('input');h.type='text';h.inputMode='text';h.placeholder='m:ss';h.value=D.hold||'';h.oninput=function(e){D.hold=e.target.value;saveNow();};
+    const uh=el('span','u','hold');
+    const r=el('input');r.type='text';r.inputMode='numeric';r.placeholder='reps';r.value=D.reps||'';r.oninput=function(e){D.reps=e.target.value;saveNow();};
+    const ur=el('span','u','reps');
+    line.append(done,sn,h,uh,r,ur);parent.appendChild(line);
+    const rate=el('div','setrate');
+    [['easy','🙃'],['medium','😈'],['hard','🫪']].forEach(function(rp){
+      const key=rp[0],em=rp[1];
+      const rb=el('button','ratebtn r-'+key+(D.rating===key?' on':''));rb.textContent=em;
+      rb.onclick=function(){D.rating=(D.rating===key?'':key);upsertActivity(a);render();};
+      rate.appendChild(rb);
+    });
+    parent.appendChild(rate);
+  });
+}
 function mkStrengthBody(a,body){
-  // Session-level Duration + Avg HR at the very top
+  const noGym=!!(defByKey(S,a.defKey)||{}).noGym;
+  // Session-level Duration + Avg HR at the very top — skip for floor work (McGill etc.)
+  if(!noGym){
   const topg=el('div','fgrid2');topg.style.marginTop='0';
   const df=el('div','fld');df.innerHTML='<div class="flbl mf">DURATION (min)</div>';const dinp=el('input');dinp.type='text';dinp.inputMode='numeric';dinp.value=a.fields.duration||'';dinp.oninput=e=>{a.fields.duration=e.target.value;save();};df.appendChild(dinp);topg.appendChild(df);
   const hf=el('div','fld');hf.innerHTML='<div class="flbl mf">AVG HR</div>';const hinp=el('input');hinp.type='text';hinp.inputMode='numeric';hinp.value=a.fields.avgHR||'';hinp.oninput=e=>{a.fields.avgHR=e.target.value;save();};hf.appendChild(hinp);topg.appendChild(hf);
   body.appendChild(topg);
+  }
 
   // Gym-location selector (UK / CH / Other) — separate weight history per gym
   if(!a.fields.gym)a.fields.gym='UK';
+  if(!noGym){
   const gymRow=el('div','gymsel');
   const gl=el('div','gymsel-lbl mf');gl.textContent='GYM';gymRow.appendChild(gl);
   ['UK','CH','Spain','India','Other'].forEach(g=>{
@@ -1775,16 +1867,20 @@ function mkStrengthBody(a,body){
     gymRow.appendChild(c);
   });
   body.appendChild(gymRow);
+  }
 
   const keys=Object.keys(a.fields.ex);
-  // TOP group: done-before (by most-recent date) OR ticked-today. BOTTOM: untouched never-done.
-  const doneBefore=keys.filter(k=>a.fields.ex[k].lastDate).sort((x,y)=>a.fields.ex[y].lastDate.localeCompare(a.fields.ex[x].lastDate));
-  const tickedNew=keys.filter(k=>!a.fields.ex[k].lastDate&&a.fields.ex[k].chosen!==false);
-  const rest=keys.filter(k=>!a.fields.ex[k].lastDate&&a.fields.ex[k].chosen===false);
-  const ordered=doneBefore.concat(tickedNew).concat(rest);
+  // PREP exercises (McGill 3) always pinned to the very top, in their defined order.
+  const prepKeys=keys.filter(k=>isPrepEx(a.fields.ex[k].name));
+  const other=keys.filter(k=>!isPrepEx(a.fields.ex[k].name));
+  // Among the rest: done-before (by most-recent date) OR ticked-today first, then untouched never-done.
+  const doneBefore=other.filter(k=>a.fields.ex[k].lastDate).sort((x,y)=>a.fields.ex[y].lastDate.localeCompare(a.fields.ex[x].lastDate));
+  const tickedNew=other.filter(k=>!a.fields.ex[k].lastDate&&a.fields.ex[k].chosen!==false);
+  const rest=other.filter(k=>!a.fields.ex[k].lastDate&&a.fields.ex[k].chosen===false);
+  const ordered=prepKeys.concat(doneBefore).concat(tickedNew).concat(rest);
 
   const tip=el('div');tip.style.cssText='font-size:.5625rem;color:var(--t3);margin:.2rem 0 .5rem;letter-spacing:.03em';
-  tip.textContent='TICK THE EXERCISES YOU\u2019RE DOING TODAY · '+a.fields.gym+' weights';
+  tip.textContent=noGym?'TICK THE EXERCISES YOU\u2019RE DOING TODAY':'TICK THE EXERCISES YOU\u2019RE DOING TODAY · '+a.fields.gym+' weights';
   body.appendChild(tip);
 
   ordered.forEach(ei=>{
@@ -1805,6 +1901,8 @@ function mkStrengthBody(a,body){
     if(ex.lastDate){const ld=el('span','exlast mf',fmtNice(ex.lastDate).replace(/ \d{4}$/,'')+' · '+daysAgoLabel(ex.lastDate,a.date));eh.appendChild(ld);}
     else {const ld=el('span','exlast mf','new');eh.appendChild(ld);}
     row.appendChild(eh);
+      if(chosen&&ex.name==='Planks'){mkPlanksBlock(a.date,row);body.appendChild(row);return;}
+      if(chosen&&ex.name==='Bird Dog'){mkBirdDogBlock(ex,a,row);body.appendChild(row);return;}
       // per-exercise effort grade (🙃 Easy / 😈 Medium / 🫪 Hard) — sets next-session cue
       if(chosen){
         const gr=el('div','exgrade');
@@ -1823,7 +1921,8 @@ function mkStrengthBody(a,body){
       // Yellow top band: last-done date + days since + YouTube form link
       const top=el('div','ex-top');
       const dt=el('div','et-date mf');
-      dt.textContent=ex.lastDate?('Last @'+(a.fields.gym||'UK')+': '+fmtNice(ex.lastDate).replace(/ \d{4}$/,'')+' · '+daysAgoLabel(ex.lastDate,a.date)):('First time @'+(a.fields.gym||'UK')+' — set a baseline');
+      const atGym=noGym?'':(' @'+(a.fields.gym||'UK'));
+      dt.textContent=ex.lastDate?('Last'+atGym+': '+fmtNice(ex.lastDate).replace(/ \d{4}$/,'')+' · '+daysAgoLabel(ex.lastDate,a.date)):('First time'+atGym+' — set a baseline');
       const yt=el('a','ex-yt');yt.href=ytUrl(ex.name);yt.target='_blank';yt.rel='noopener';yt.innerHTML='▶ YouTube';
       top.append(dt,yt);
       row.appendChild(top);
@@ -1886,13 +1985,32 @@ function mkStrengthBody(a,body){
 
 /* ---- BODYWEIGHT ---- */
 function mkBodyweightBody(a,body){
+  if(a.fields.planks){mkPlanksBlock(a.date,body);return;}
+  if(a.fields.dual){
+    const gd=el('div');gd.style.cssText='font-size:.625rem;color:var(--t2);margin:.2rem 0 .5rem;line-height:1.5';
+    gd.innerHTML='\u2600\ufe0f\ud83d\ude4f Log your Sun Salutation reps for each side.';
+    body.appendChild(gd);
+    const g=el('div','fgrid');
+    const recalc=()=>{const L=parseInt(a.fields.left)||0,R=parseInt(a.fields.right)||0;a.fields.value=String(L+R);};
+    const mk=(key,lbl)=>{const fl=el('div','fld');fl.innerHTML='<div class="flbl mf">'+lbl+'</div>';const inp=el('input');inp.type='text';inp.inputMode='numeric';inp.value=a.fields[key]||'';inp.oninput=e=>{a.fields[key]=e.target.value;recalc();save();};fl.appendChild(inp);return fl;};
+    g.append(mk('left','LEFT (reps)'),mk('right','RIGHT (reps)'));
+    body.appendChild(g);
+    const L=parseInt(a.fields.left)||0,R=parseInt(a.fields.right)||0;
+    const tot=el('div');tot.style.cssText='font-size:.6875rem;color:var(--t3);margin-top:.35rem';tot.textContent='Total: '+(L+R)+' reps';
+    body.appendChild(tot);
+    return;
+  }
   if(a.fields.single){
-    // McGill 3 guidance note
-    if(a.defKey==='mcgill3'){
-      const gd=el('div');gd.style.cssText='font-size:.625rem;color:var(--t2);margin:.2rem 0 .5rem;line-height:1.5';
-      gd.innerHTML='<b>Descending 6/4/2 each, both sides:</b><br>\ud83d\udd39 <b>Curl-up</b> \u2014 hands under low back, 1 knee bent, lift head+shoulders, hold 8-10s<br>\ud83d\udd39 <b>Side Plank</b> \u2014 on elbow, straight body, hold each side<br>\ud83d\udd39 <b>Bird Dog</b> \u2014 opposite arm+leg, draw a square, hips level<br>Log how many full rounds of all 3 you did.';
+    if(a.defKey==='golfdrills'){
+      const gd=el('div');gd.style.cssText='font-size:.625rem;color:var(--t2);margin:.2rem 0 .5rem;line-height:1.6';
+      gd.innerHTML='<b>5-step swing sequence \u2014 slow reps:</b>'+
+        '<br>\ud83c\udff3\ufe0f <b>1. Grip</b> \u2014 Neutral + 2 knuckles'+
+        '<br>\ud83e\uddcd <b>2. Posture &amp; Balance</b> \u2014 weight on inside of feet, 60% left'+
+        '<br>\ud83d\udd04 <b>3. Wind Up</b> \u2014 front pocket to hip, back to target'+
+        '<br>\ud83d\udcaa <b>4. Arms Sync</b> \u2014 butt of grip to buckle, arms wide at 10 or 9 o\u2019clock'+
+        '<br>\u26f3 <b>5. Downswing Shift</b> \u2014 kick bucket &amp; tap tap'+
+        '<br>Log how many slow practice reps you did.';
       body.appendChild(gd);
-      const yt=el('a','ex-yt');yt.href=ytUrl('McGill Big 3 curl up side plank bird dog');yt.target='_blank';yt.rel='noopener';yt.innerHTML='\u25b6 YouTube \u2014 form guide';yt.style.cssText='display:inline-block;margin-bottom:.5rem';body.appendChild(yt);
     }
     const g=el('div','fgrid');
     const lbl=a.fields.single==='hold'?'HOLD (sec)':(a.fields.single==='rounds'?'ROUNDS':'REPS');
