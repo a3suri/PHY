@@ -348,7 +348,7 @@ const ACT_EMOJI={
 function actEmoji(defKey,group){return ACT_EMOJI[defKey]||(GROUP_META[group]&&GROUP_META[group].icon)||'\u2b50';}
 const GROUP_ORDER=['bodyweight','flex','strength','cardio','other','body','rest'];
 
-const APP_VERSION="v16.6";
+const APP_VERSION="v16.7";
 function defState(){return{version:2,user:'',heightCm:176,progStart:DEFAULT_START,
   goals:{weight:'',bodyFat:'',muscle:'',waist:'',targetDate:''},
   log:[],measurements:[],planks:{},menu:JSON.parse(JSON.stringify(DEFAULT_MENU)),
@@ -1737,7 +1737,7 @@ function mkActivityCard(a){
   if(!open)return card;
 
   const body=el('div','abody');
-  const hint=el('div','hint');hint.textContent='↑ '+progressionHint(S,a,a.date);body.appendChild(hint);
+  if(!a.fields.planks){const hint=el('div','hint');hint.textContent='↑ '+progressionHint(S,a,a.date);body.appendChild(hint);}
 
   if(a.defKey==='alcohol')mkAlcoholBody(a,body);
   else if(a.group==='strength')mkStrengthBody(a,body);
@@ -1774,6 +1774,7 @@ function mkActivityCard(a){
       const gEmoji=grade==='easy'?'\ud83d\ude43':(grade==='hard'?'\ud83e\udeea':'\ud83d\ude08');
       setTimeout(()=>toast('Logged '+runLevelLabel(did)+' '+gEmoji+' \u2014 next run: '+runLevelLabel(next)),50);
     }
+    if(a.defKey==='mcgill3'||a.fields.planks){const pk=(S.planks||{})[a.date];if(pk)['right','left','front'].forEach(function(sd){if(pk[sd]&&pk[sd].time)pk[sd].seed=false;});}
     a.done=true;upsertActivity(a);S._open=null;render();
     if(a.defKey!=='run')toast('✓ '+a.name+' logged');
   };body.appendChild(sb);
@@ -1789,27 +1790,75 @@ function ensurePlanks(iso){
   const p=S.planks[iso];['right','left','front'].forEach(k=>{if(!p[k])p[k]={time:'',rating:''};});
   return p;
 }
-function plankStreak(iso,side){let n=0,d=iso;for(let i=0;i<400;i++){const p=(S.planks||{})[d];if(p&&p[side]&&p[side].time){n++;}else break;d=addDays(d,-1);}return n;}
+function fmtMMSS(raw){
+  if(raw==null)return '';
+  var t=String(raw).trim();
+  if(!t)return '';
+  var m=t.match(/^(\d+)[:.](\d{1,2})$/);
+  if(m){var ss=m[2];if(ss.length<2)ss=('0'+ss).slice(-2);return m[1]+':'+ss.slice(0,2);}
+  var n=t.match(/^(\d+)$/);
+  if(n){var v=parseInt(n[1],10);if(v<60)return '0:'+('0'+v).slice(-2);return Math.floor(v/60)+':'+('0'+(v%60)).slice(-2);}
+  return t;
+}
+// most recent prior day with at least one side actually logged (time set & not a pre-fill seed)
+function lastPlankSession(beforeIso){
+  var pk=S.planks||{};
+  var days=Object.keys(pk).filter(function(d){return d<beforeIso;}).sort();
+  for(var i=days.length-1;i>=0;i--){
+    var d=days[i],p=pk[d];if(!p)continue;
+    var any=['right','left','front'].some(function(sd){return p[sd]&&p[sd].time&&!p[sd].seed;});
+    if(any)return {date:d,right:(p.right&&p.right.time)||'',left:(p.left&&p.left.time)||'',front:(p.front&&p.front.time)||''};
+  }
+  return null;
+}
+function plankStreak(iso,side){
+  var pk=S.planks||{};
+  function logged(d){var p=pk[d];return !!(p&&p[side]&&p[side].time&&!p[side].seed);}
+  var d=iso;
+  if(!logged(d))d=addDays(d,-1); // today not yet logged -> show running streak up to yesterday
+  var n=0;for(var i=0;i<400;i++){if(logged(d)){n++;d=addDays(d,-1);}else break;}return n;
+}
 function mkPlanksBlock(iso,parent){
-  const P=ensurePlanks(iso);
-  const memo=el('div');memo.style.cssText='font-size:.56rem;color:var(--t3);margin:.1rem 0 .35rem;font-style:italic';
-  memo.textContent='Right · Left · Front — hold each (m:ss). Synced across McGill & Daily Goals.';parent.appendChild(memo);
-  const sline=el('div');sline.style.cssText='font-size:.62rem;color:#fb923c;margin-bottom:.45rem;font-weight:600';
-  sline.textContent='🔥 R '+plankStreak(iso,'right')+' · L '+plankStreak(iso,'left')+' · F '+plankStreak(iso,'front');parent.appendChild(sline);
+  var P=ensurePlanks(iso);
+  // pre-fill (seed) any empty side from the last logged session; seeded values don't count until engaged
+  var last=lastPlankSession(iso);
+  ['right','left','front'].forEach(function(sd){
+    if(!P[sd].time&&last&&last[sd]){P[sd].time=last[sd];P[sd].seed=true;}
+  });
+  var memo=el('div');memo.style.cssText='font-size:.56rem;color:var(--t3);margin:.1rem 0 .35rem;font-style:italic';
+  memo.textContent='Right · Left · Front — hold each (m:ss or m.ss). Synced across McGill & Daily Goals.';parent.appendChild(memo);
+  if(last){
+    var ref=el('div');ref.style.cssText='font-size:.58rem;color:var(--t3);margin-bottom:.3rem';
+    ref.textContent='Last: R '+(fmtMMSS(last.right)||'—')+' · L '+(fmtMMSS(last.left)||'—')+' · F '+(fmtMMSS(last.front)||'—')+' · '+fmtShort(last.date);
+    parent.appendChild(ref);
+  }
+  var sr=plankStreak(iso,'right'),sl=plankStreak(iso,'left'),sf=plankStreak(iso,'front');
+  if(sr||sl||sf){
+    var sline=el('div');sline.style.cssText='font-size:.62rem;color:#fb923c;margin-bottom:.45rem;font-weight:600';
+    sline.textContent='🔥 R '+sr+' · L '+sl+' · F '+sf;parent.appendChild(sline);
+  }
+  var anySeed=['right','left','front'].some(function(sd){return P[sd].seed;});
+  if(anySeed){
+    var sg=el('div');sg.style.cssText='font-size:.54rem;color:#fbbf24;margin:-.1rem 0 .4rem;font-style:italic';
+    sg.textContent='Pre-filled from last session — tap a time or rating to log today.';parent.appendChild(sg);
+  }
   [['right','Right Side'],['left','Left Side'],['front','Front']].forEach(function(pair){
-    const side=pair[0],lbl=pair[1];
-    const line=el('div','setline');
-    const done=el('div','setdone'+(P[side].time?' on':''));done.innerHTML=P[side].time?'✓':'';
-    const sn=el('span','sn mf');sn.style.width='4.3rem';sn.style.color='var(--t2)';sn.textContent=lbl;
-    const inp=el('input');inp.type='text';inp.inputMode='text';inp.placeholder='m:ss';inp.value=P[side].time||'';
-    inp.oninput=function(e){P[side].time=e.target.value;saveNow();};
-    const u=el('span','u','m:s');
+    var side=pair[0],lbl=pair[1];
+    var isLogged=P[side].time&&!P[side].seed;
+    var line=el('div','setline');
+    var done=el('div','setdone'+(isLogged?' on':''));done.innerHTML=isLogged?'✓':'';
+    var sn=el('span','sn mf');sn.style.width='4.3rem';sn.style.color='var(--t2)';sn.textContent=lbl;
+    var inp=el('input');inp.type='text';inp.inputMode='text';inp.placeholder='m:ss';inp.value=P[side].time||'';
+    if(P[side].seed){inp.style.color='var(--t3)';inp.style.fontStyle='italic';}
+    inp.oninput=function(e){P[side].time=e.target.value;P[side].seed=false;saveNow();};
+    inp.onblur=function(e){var v=fmtMMSS(e.target.value);P[side].time=v;e.target.value=v;saveNow();render();};
+    var u=el('span','u','m:s');
     line.append(done,sn,inp,u);parent.appendChild(line);
-    const rate=el('div','setrate');
+    var rate=el('div','setrate');
     [['easy','🙃'],['medium','😈'],['hard','🫪']].forEach(function(rp){
-      const key=rp[0],em=rp[1];
-      const rb=el('button','ratebtn r-'+key+(P[side].rating===key?' on':''));rb.textContent=em;
-      rb.onclick=function(){P[side].rating=(P[side].rating===key?'':key);saveNow();render();};
+      var key=rp[0],em=rp[1];
+      var rb=el('button','ratebtn r-'+key+(P[side].rating===key?' on':''));rb.textContent=em;
+      rb.onclick=function(){P[side].rating=(P[side].rating===key?'':key);P[side].seed=false;saveNow();render();};
       rate.appendChild(rb);
     });
     parent.appendChild(rate);
